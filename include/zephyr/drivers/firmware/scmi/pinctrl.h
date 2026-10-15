@@ -131,6 +131,16 @@ struct scmi_pinctrl_settings {
 };
 
 /**
+ * @brief Pin or group configuration, as a {type, value} pair
+ */
+struct scmi_pinctrl_config_pair {
+	/** Configuration type (see @ref scmi_pinctrl_config) */
+	uint32_t type;
+	/** Configuration value */
+	uint32_t value;
+};
+
+/**
  * @brief Pin control protocol attributes, as returned by PROTOCOL_ATTRIBUTES
  */
 struct scmi_pinctrl_protocol_attributes {
@@ -152,6 +162,27 @@ struct scmi_pinctrl_protocol_attributes {
  * @retval <0 Negative errno of the transport or of the SCMI status.
  */
 int scmi_pinctrl_protocol_attributes(struct scmi_pinctrl_protocol_attributes *attributes);
+
+/**
+ * @brief Get the function and every configuration of a pin or group
+ *
+ * Sends as many PINCTRL_SETTINGS_GET commands as needed to collect all the
+ * configurations, which come in ascending type order.
+ *
+ * @param selector @ref SCMI_PINCTRL_SELECTOR_PIN or @ref SCMI_PINCTRL_SELECTOR_GROUP
+ * @param id Pin or group identifier
+ * @param function Selected function, or @ref SCMI_PINCTRL_NO_FUNCTION
+ * @param configs Array receiving the configurations
+ * @param num_configs Capacity of @p configs on input, number of configurations on output
+ *
+ * @retval 0 Success.
+ * @retval -EINVAL Invalid argument.
+ * @retval -ENOSPC More configurations than @p configs can hold.
+ * @retval -EPROTO Reply without the configurations it announces.
+ * @retval <0 Negative errno of the transport or of the SCMI status.
+ */
+int scmi_pinctrl_settings_get(uint32_t selector, uint32_t id, uint32_t *function,
+			      struct scmi_pinctrl_config_pair *configs, uint32_t *num_configs);
 
 /**
  * @brief Send the PINCTRL_SETTINGS_CONFIGURE command and get its reply

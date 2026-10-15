@@ -6,6 +6,8 @@
 
 #include <zephyr/drivers/firmware/scmi/pinctrl.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
+#include <string.h>
 
 DT_SCMI_PROTOCOL_DEFINE_NODEV(DT_INST(0, arm_scmi_pinctrl), NULL,
 		SCMI_PIN_CONTROL_PROTOCOL_SUPPORTED_VERSION, NULL);
@@ -61,6 +63,94 @@ int scmi_pinctrl_protocol_attributes(struct scmi_pinctrl_protocol_attributes *at
 	attributes->num_pins = FIELD_GET(GENMASK(15, 0), reply_buffer.attributes_low);
 	attributes->num_groups = FIELD_GET(GENMASK(31, 16), reply_buffer.attributes_low);
 	attributes->num_functions = FIELD_GET(GENMASK(15, 0), reply_buffer.attributes_high);
+
+	return 0;
+}
+
+/* PINCTRL_SETTINGS_GET attributes: return every configuration */
+#define SCMI_PINCTRL_SETTINGS_GET_ALL 1U
+
+struct scmi_pinctrl_settings_get_msg {
+	uint32_t id;
+	uint32_t attributes;
+};
+
+struct scmi_pinctrl_settings_get_reply {
+	int32_t status;
+	uint32_t function;
+	uint32_t num_configs;
+	struct scmi_pinctrl_config_pair configs[ARM_SCMI_PINCTRL_MAX_CONFIG_SIZE / 2];
+};
+
+int scmi_pinctrl_settings_get(uint32_t selector, uint32_t id, uint32_t *function,
+			      struct scmi_pinctrl_config_pair *configs, uint32_t *num_configs)
+{
+	struct scmi_pinctrl_settings_get_reply reply_buffer;
+	struct scmi_pinctrl_settings_get_msg tx;
+	struct scmi_protocol *proto;
+	struct scmi_message msg, reply;
+	const size_t hdr_len = offsetof(struct scmi_pinctrl_settings_get_reply, configs);
+	uint32_t count = 0;
+	uint32_t returned, left, fitted;
+	int ret;
+
+	proto = &SCMI_PROTOCOL_NAME(SCMI_PROTOCOL_PINCTRL);
+
+	if (!function || !configs || !num_configs || (selector > SCMI_PINCTRL_SELECTOR_GROUP)) {
+		return -EINVAL;
+	}
+
+	do {
+		/* skip_configs is 8 bits wide */
+		if (count > UINT8_MAX) {
+			return -ENOSPC;
+		}
+
+		tx.id = id;
+		tx.attributes = FIELD_PREP(GENMASK(19, 18), SCMI_PINCTRL_SETTINGS_GET_ALL) |
+				FIELD_PREP(GENMASK(17, 16), selector) |
+				FIELD_PREP(GENMASK(15, 8), count);
+
+		msg.hdr = SCMI_MESSAGE_HDR_MAKE(PINCTRL_SETTINGS_GET, SCMI_COMMAND, proto->id, 0x0);
+		msg.len = sizeof(tx);
+		msg.content = &tx;
+
+		reply.hdr = msg.hdr;
+		reply.len = sizeof(reply_buffer);
+		reply.content = &reply_buffer;
+
+		ret = scmi_send_message(proto, &msg, &reply, false);
+		if (ret < 0) {
+			return ret;
+		}
+
+		if (reply_buffer.status != SCMI_SUCCESS) {
+			return scmi_status_to_errno(reply_buffer.status);
+		}
+
+		if (reply.len < hdr_len) {
+			return -EPROTO;
+		}
+
+		/* configurations past the end of the buffer are fetched by the next call */
+		returned = FIELD_GET(GENMASK(7, 0), reply_buffer.num_configs);
+		fitted = MIN(returned, (reply.len - hdr_len) / sizeof(configs[0]));
+		left = FIELD_GET(GENMASK(31, 24), reply_buffer.num_configs) + returned - fitted;
+
+		if ((fitted == 0U) && (left > 0U)) {
+			return -EPROTO;
+		}
+
+		if ((count + fitted) > *num_configs) {
+			return -ENOSPC;
+		}
+
+		memcpy(&configs[count], reply_buffer.configs, fitted * sizeof(configs[0]));
+		count += fitted;
+		*function = reply_buffer.function;
+	} while (left > 0U);
+
+	*num_configs = count;
 
 	return 0;
 }
