@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <stdlib.h>
 #include <zephyr/drivers/firmware/scmi/reset.h>
 #include <zephyr/drivers/reset.h>
 #include <zephyr/shell/shell.h>
