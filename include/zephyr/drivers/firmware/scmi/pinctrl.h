@@ -131,6 +131,29 @@ struct scmi_pinctrl_settings {
 };
 
 /**
+ * @brief Pin control protocol attributes, as returned by PROTOCOL_ATTRIBUTES
+ */
+struct scmi_pinctrl_protocol_attributes {
+	/** Number of pins */
+	uint16_t num_pins;
+	/** Number of groups */
+	uint16_t num_groups;
+	/** Number of functions */
+	uint16_t num_functions;
+};
+
+/**
+ * @brief Send the pin control PROTOCOL_ATTRIBUTES command and get its reply
+ *
+ * @param attributes Pointer to the attributes to fill
+ *
+ * @retval 0 Success.
+ * @retval -EINVAL Invalid argument.
+ * @retval <0 Negative errno of the transport or of the SCMI status.
+ */
+int scmi_pinctrl_protocol_attributes(struct scmi_pinctrl_protocol_attributes *attributes);
+
+/**
  * @brief Send the PINCTRL_SETTINGS_CONFIGURE command and get its reply
  *
  * @param settings Pointer to settings to be applied
